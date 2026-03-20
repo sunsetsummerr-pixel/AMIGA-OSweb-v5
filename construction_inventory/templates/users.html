@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="dashboard-container">
+            <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left"><h1>User Management</h1><p>Create and manage system user accounts.</p></div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+                <button class="btn btn-primary btn-sm" onclick="openModal('addUserModal')"><i class="fas fa-user-plus"></i> Add User</button>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();document.getElementById('hdr-time').textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('hdr-date').textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="content-box">
+            <div class="content-header">
+                <h2>System Users</h2>
+                <span class="badge badge-success">{{ all_users|length }} Total Users</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Full Name</th>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in all_users %}
+                    <tr>
+                        <td><strong>{{ user.full_name or user.username }}</strong></td>
+                        <td>{{ user.username }}</td>
+                        <td>
+                            {% if user.role == 'ceo' %}
+                                <span class="badge badge-success">CEO</span>
+                            {% else %}
+                                <span class="badge badge-warning">Foreman</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ user.created_at or 'N/A' }}</td>
+                        <td>
+                            {% if user.id != session.user_id %}
+                                <a href="{{ url_for('delete_user', user_id=user.id) }}"
+                                   class="btn btn-danger btn-sm"
+                                   onclick="return confirm('Delete user {{ user.username }}?')">
+                                    <i class="fas fa-trash"></i> Delete
+                                </a>
+                            {% else %}
+                                <span class="badge badge-success">You</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </main>
+</div>
+
+<!-- Add User Modal -->
+<div id="addUserModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2><i class="fas fa-user-plus"></i> Add New User</h2>
+            <span class="close" onclick="closeModal('addUserModal')">&times;</span>
+        </div>
+        <form method="POST" action="{{ url_for('add_user') }}">
+            <div class="form-group">
+                <label>Full Name <span style="color:var(--danger)">*</span></label>
+                <input type="text" name="full_name" required placeholder="e.g., Juan dela Cruz">
+            </div>
+            <div class="form-group">
+                <label>Username <span style="color:var(--danger)">*</span></label>
+                <input type="text" name="username" required placeholder="e.g., juan123" autocomplete="off">
+                <small style="color:var(--gray)">Lowercase letters and numbers only</small>
+            </div>
+            <div class="form-group">
+                <label>Role <span style="color:var(--danger)">*</span></label>
+                <select name="role" required>
+                    <option value="foreman">Foreman (Stock Management)</option>
+                    <option value="ceo">CEO (Full Access)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Password <span style="color:var(--danger)">*</span></label>
+                <input type="password" name="password" required placeholder="Minimum 6 characters" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label>Confirm Password <span style="color:var(--danger)">*</span></label>
+                <input type="password" name="confirm_password" required placeholder="Re-enter password">
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:1rem; margin-top:1.5rem;">
+                <button type="button" class="btn" onclick="closeModal('addUserModal')"
+                        style="background:var(--light); color:var(--dark);">Cancel</button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-user-plus"></i> Create User
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

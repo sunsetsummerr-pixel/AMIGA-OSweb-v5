@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block title %}Activity Log{% endblock %}
+{% block body %}
+{% macro date_filter_bar(current_filter, date_from, date_to, action_url, extra_params='') %}
+<div class="date-filter-bar">
+    <div class="date-quick-btns">
+        <a href="{{ action_url }}?filter=all{{ extra_params }}"   class="dqb {% if current_filter=='all'   %}active{% endif %}"><i class="fas fa-infinity"></i> All</a>
+        <a href="{{ action_url }}?filter=today{{ extra_params }}" class="dqb {% if current_filter=='today' %}active{% endif %}"><i class="fas fa-sun"></i> Today</a>
+        <a href="{{ action_url }}?filter=month{{ extra_params }}" class="dqb {% if current_filter=='month' %}active{% endif %}"><i class="fas fa-calendar-alt"></i> Month</a>
+        <a href="{{ action_url }}?filter=year{{ extra_params }}"  class="dqb {% if current_filter=='year'  %}active{% endif %}"><i class="fas fa-calendar"></i> Year</a>
+    </div>
+    <div class="date-range-wrap">
+        <form method="GET" action="{{ action_url }}" class="date-range-form">
+            <input type="hidden" name="filter" value="range">
+            {% if extra_params %}
+            {% for part in extra_params.lstrip('&').split('&') %}
+                {% if '=' in part %}
+                    <input type="hidden" name="{{ part.split('=')[0] }}" value="{{ part.split('=')[1] }}">
+                {% endif %}
+            {% endfor %}
+            {% endif %}
+            <div class="date-range-fields">
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> From</label>
+                    <input type="date" name="date_from" value="{{ date_from }}" onchange="this.form.submit()">
+                </div>
+                <span class="date-range-sep"><i class="fas fa-arrow-right"></i></span>
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> To</label>
+                    <input type="date" name="date_to" value="{{ date_to }}" onchange="this.form.submit()">
+                </div>
+            </div>
+            {% if current_filter == 'range' and date_from and date_to %}
+            <span class="date-range-active"><i class="fas fa-check-circle"></i> {{ date_from }} → {{ date_to }}</span>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro pagination(page, total_pages, base_url, extra_params='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}<a href="{{ base_url }}?page={{ page-1 }}{{ extra_params }}" class="page-btn">&laquo;</a>{% else %}<span class="page-btn disabled">&laquo;</span>{% endif %}
+    {% for p in range(1, total_pages+1) %}
+        {% if p == page %}<span class="page-btn active">{{ p }}</span>
+        {% elif p==1 or p==total_pages or (p>=page-2 and p<=page+2) %}<a href="{{ base_url }}?page={{ p }}{{ extra_params }}" class="page-btn">{{ p }}</a>
+        {% elif p==page-3 or p==page+3 %}<span class="page-btn disabled">…</span>{% endif %}
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ base_url }}?page={{ page+1 }}{{ extra_params }}" class="page-btn">&raquo;</a>{% else %}<span class="page-btn disabled">&raquo;</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left">
+                <h1>Activity Log</h1>
+                <p>Full audit trail of all system actions.</p>
+            </div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i> {{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+
+        <!-- Summary Stats -->
+        <div class="stats-grid">
+            <div class="stat-card primary">
+                <div class="stat-icon"><i class="fas fa-calendar-day"></i></div>
+                <div class="stat-body">
+                    <h3>Today's Actions</h3>
+                    <div class="value">{{ today_count }}</div>
+                    <p class="value-sub">Events logged today</p>
+                </div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fas fa-calendar-week"></i></div>
+                <div class="stat-body">
+                    <h3>This Week</h3>
+                    <div class="value">{{ week_count }}</div>
+                    <p class="value-sub">Last 7 days</p>
+                </div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fas fa-sign-in-alt"></i></div>
+                <div class="stat-body">
+                    <h3>Total Logins</h3>
+                    <div class="value">{{ login_count }}</div>
+                    <p class="value-sub">Successful logins</p>
+                </div>
+            </div>
+            <div class="stat-card danger">
+                <div class="stat-icon"><i class="fas fa-ban"></i></div>
+                <div class="stat-body">
+                    <h3>Failed Logins</h3>
+                    <div class="value">{{ error_count }}</div>
+                    <p class="value-sub">Invalid credentials</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-filter"></i> Filter Events</h2>
+                <span class="badge badge-primary">{{ total_count }} total records</span>
+            </div>
+            <div class="filters">
+                <select class="filter-select" onchange="applyFilters()" id="f_action">
+                    <option value="all" {% if action_filter=='all' %}selected{% endif %}>All Actions</option>
+                    {% for a in all_actions %}
+                    <option value="{{ a.action }}" {% if action_filter==a.action %}selected{% endif %}>{{ a.action }}</option>
+                    {% endfor %}
+                </select>
+                <select class="filter-select" onchange="applyFilters()" id="f_user">
+                    <option value="all" {% if user_filter=='all' %}selected{% endif %}>All Users</option>
+                    {% for u in all_users %}
+                    <option value="{{ u.username }}" {% if user_filter==u.username %}selected{% endif %}>{{ u.username }}</option>
+                    {% endfor %}
+                </select>
+                <select class="filter-select" onchange="applyFilters()" id="f_date">
+                    <option value="all"   {% if date_filter=='all'   %}selected{% endif %}>All Time</option>
+                    <option value="today" {% if date_filter=='today' %}selected{% endif %}>Today</option>
+                    <option value="month" {% if date_filter=='month' %}selected{% endif %}>This Month</option>
+                    <option value="year"  {% if date_filter=='year'  %}selected{% endif %}>This Year</option>
+                </select>
+            </div>
+            {{ date_filter_bar(date_filter, date_from, date_to, url_for('activity_log'), '&action='+action_filter+'&user='+user_filter) }}
+        </div>
+
+        <!-- Timeline -->
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-stream"></i> Event Timeline</h2>
+                <small style="color:var(--gray-light)">Most recent first</small>
+            </div>
+            {% if logs %}
+            <div class="timeline">
+                {% for log in logs %}
+                {% set dot_class = {
+                    'LOGIN': 'dot-login', 'LOGOUT': 'dot-logout',
+                    'STOCK_IN': 'dot-stock', 'STOCK_OUT': 'dot-stock',
+                    'ADD_ITEM': 'dot-stock', 'UPDATE_ITEM': 'dot-stock', 'DELETE_ITEM': 'dot-delete',
+                    'EXPORT_CSV': 'dot-export',
+                    'ADD_USER': 'dot-user', 'DELETE_USER': 'dot-delete',
+                    'CHANGE_PASSWORD': 'dot-user',
+                    'BUDGET_TRANSACTION': 'dot-budget',
+                    'LOGIN_FAILED': 'dot-delete'
+                }.get(log.action, 'dot-default') %}
+                {% set icon = {
+                    'LOGIN': 'fa-sign-in-alt', 'LOGOUT': 'fa-sign-out-alt',
+                    'STOCK_IN': 'fa-arrow-down', 'STOCK_OUT': 'fa-arrow-up',
+                    'ADD_ITEM': 'fa-plus', 'UPDATE_ITEM': 'fa-edit', 'DELETE_ITEM': 'fa-trash',
+                    'EXPORT_CSV': 'fa-download',
+                    'ADD_USER': 'fa-user-plus', 'DELETE_USER': 'fa-user-minus',
+                    'CHANGE_PASSWORD': 'fa-key',
+                    'BUDGET_TRANSACTION': 'fa-wallet',
+                    'LOGIN_FAILED': 'fa-ban'
+                }.get(log.action, 'fa-circle') %}
+                <div class="timeline-item">
+                    <div class="timeline-dot {{ dot_class }}">
+                        <i class="fas {{ icon }}"></i>
+                    </div>
+                    <div class="timeline-body">
+                        <strong>{{ log.action | replace('_', ' ') | title }}</strong>
+                        <p>{{ log.details or 'No details' }}</p>
+                    </div>
+                    <div class="timeline-meta">
+                        <span class="timeline-user">{{ log.username }}</span>
+                        <span>{{ log.timestamp[:10] if log.timestamp else "-" }}</span>
+                        <span style="color:var(--primary);font-weight:700">{{ log.timestamp[11:16] if log.timestamp and log.timestamp|length > 10 else "" }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="table-footer">
+                <span>Showing {{ logs|length }} of {{ total_count }} events</span>
+                {{ pagination(page, total_pages, url_for('activity_log'),
+                   '&action=' + action_filter + '&user=' + user_filter + '&filter=' + date_filter) }}
+            </div>
+            {% else %}
+            <div style="text-align:center;padding:3rem;color:var(--gray-light)">
+                <i class="fas fa-stream" style="font-size:3rem;margin-bottom:1rem;display:block;opacity:0.3"></i>
+                <p>No activity found for the selected filters.</p>
+            </div>
+            {% endif %}
+        </div>
+    </main>
+</div>
+<script>
+function applyFilters() {
+    const action = document.getElementById('f_action').value;
+    const user   = document.getElementById('f_user').value;
+    const date   = document.getElementById('f_date').value;
+    window.location.href = `{{ url_for('activity_log') }}?action=${action}&user=${user}&filter=${date}&page=1`;
+}
+
+</script>
+{% endblock %}

@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="dashboard-container">
+        <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left">
+                <h1>Dashboard</h1>
+                <p>Welcome back! Here's what's happening today.</p>
+            </div>
+            <div class="header-right">
+                <div class="header-datetime">
+                    <strong id="hdr-time"></strong>
+                    <span id="hdr-date"></span>
+                </div>
+                <div class="header-user-badge">
+                    <i class="fas fa-user-circle"></i>
+                    {{ session.full_name or session.username }}
+                </div>
+                
+            </div>
+        </div>
+        <script>
+        (function(){
+            function tick(){
+                const now = new Date();
+                document.getElementById('hdr-time').textContent = now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+                document.getElementById('hdr-date').textContent = now.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+            }
+            tick(); setInterval(tick,1000);
+        })();
+        </script>
+
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i>{{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+
+        <div class="stats-grid">
+            <div class="stat-card primary">
+                <div class="stat-icon"><i class="fas fa-boxes"></i></div>
+                <div class="stat-body">
+                    <h3>Total Items</h3>
+                    <div class="value">{{ total_items }}</div>
+                    <p class="value-sub">All categories</p>
+                </div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fas fa-peso-sign"></i></div>
+                <div class="stat-body">
+                    <h3>Total Value</h3>
+                    <div class="value">₱{{ "%.2f"|format(total_value) }}</div>
+                    <p class="value-sub">Current stock value</p>
+                </div>
+            </div>
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                <div class="stat-body">
+                    <h3>Low Stock</h3>
+                    <div class="value">{{ low_stock }}</div>
+                    <p class="value-sub">Below minimum level</p>
+                </div>
+            </div>
+            <div class="stat-card danger">
+                <div class="stat-icon"><i class="fas fa-times-circle"></i></div>
+                <div class="stat-body">
+                    <h3>Out of Stock</h3>
+                    <div class="value">{{ out_of_stock }}</div>
+                    <p class="value-sub">Needs reordering</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="content-box">
+                <div class="content-header"><h2><i class="fas fa-chart-bar"></i> Stock Movement Activity</h2></div>
+                <canvas id="movementChart" height="120"></canvas>
+            </div>
+            <div class="content-box">
+                <div class="content-header"><h2><i class="fas fa-chart-pie"></i> Inventory Value by Category</h2></div>
+                <canvas id="categoryChart" height="120"></canvas>
+            </div>
+        </div>
+
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-exclamation-triangle" style="color:var(--warning)"></i> Low Stock Alerts</h2>
+                <a href="{{ url_for('inventory') }}" class="btn btn-sm btn-primary">View All</a>
+            </div>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Item Code</th><th>Item Name</th><th>Current Stock</th><th>Min Level</th><th>Status</th></tr></thead>
+                <tbody>{% for item in low_stock_items %}<tr>
+                    <td><strong>{{ item.item_code }}</strong></td>
+                    <td>{{ item.item_name }}</td>
+                    <td>{{ item.current_stock }} {{ item.unit }}</td>
+                    <td>{{ item.min_stock_level }} {{ item.unit }}</td>
+                    <td>{% if item.current_stock == 0 %}<span class="badge badge-danger">Out of Stock</span>{% else %}<span class="badge badge-warning">Low Stock</span>{% endif %}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-history"></i> Recent Stock Movements</h2>
+                <div style="display:flex;gap:0.5rem">
+                    <a href="{{ url_for('stock_in') }}" class="btn btn-sm btn-success">Stock In</a>
+                    <a href="{{ url_for('stock_out') }}" class="btn btn-sm btn-danger">Stock Out</a>
+                </div>
+            </div>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Type</th><th>Item</th><th>Qty</th><th>Details</th><th>Date</th></tr></thead>
+                <tbody>{% for mov in recent_movements %}<tr>
+                    <td>{% if mov.movement_type == 'IN' %}<span class="badge badge-success"><i class="fas fa-arrow-down"></i> IN</span>{% else %}<span class="badge badge-danger"><i class="fas fa-arrow-up"></i> OUT</span>{% endif %}</td>
+                    <td>{{ mov.item_name }}</td>
+                    <td><strong>{{ mov.quantity }}</strong></td>
+                    <td>{% if mov.movement_type == 'IN' %}{{ mov.supplier or 'N/A' }}{% else %}{{ mov.project_site or mov.requested_by or 'N/A' }}{% endif %}</td>
+                    <td style="color:var(--gray);font-size:0.82rem">{{ mov.movement_date }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+    </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const movementLabels = {{ chart_movement_labels | tojson }};
+const movementIn     = {{ chart_movement_in | tojson }};
+const movementOut    = {{ chart_movement_out | tojson }};
+const categoryLabels = {{ chart_category_labels | tojson }};
+const categoryValues = {{ chart_category_values | tojson }};
+
+new Chart(document.getElementById('movementChart'), {
+    type: 'bar',
+    data: { labels: movementLabels, datasets: [
+        { label: 'Stock In',  data: movementIn,  backgroundColor: 'rgba(16,185,129,0.75)', borderColor: '#10b981', borderWidth:1, borderRadius:5 },
+        { label: 'Stock Out', data: movementOut, backgroundColor: 'rgba(239,68,68,0.75)',  borderColor: '#ef4444', borderWidth:1, borderRadius:5 }
+    ]},
+    options: { responsive:true, plugins:{ legend:{ position:'top' } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } }
+});
+
+new Chart(document.getElementById('categoryChart'), {
+    type: 'doughnut',
+    data: { labels: categoryLabels, datasets:[{ data: categoryValues,
+        backgroundColor: ['rgba(59,130,246,0.8)','rgba(16,185,129,0.8)','rgba(245,158,11,0.8)','rgba(239,68,68,0.8)','rgba(139,92,246,0.8)','rgba(236,72,153,0.8)'],
+        borderWidth:2, borderColor:'#fff' }]},
+    options: { responsive:true, plugins:{ legend:{ position:'right' },
+        tooltip:{ callbacks:{ label: ctx => ctx.label + ': ₱' + ctx.parsed.toLocaleString() } } } }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block title %}Reorder Requests{% endblock %}
+{% block body %}
+{% macro pagination(page, total_pages, base_url, extra_params='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}<a href="{{ base_url }}?page={{ page-1 }}{{ extra_params }}" class="page-btn">&laquo;</a>{% else %}<span class="page-btn disabled">&laquo;</span>{% endif %}
+    {% for p in range(1, total_pages+1) %}
+        {% if p==page %}<span class="page-btn active">{{ p }}</span>
+        {% elif p==1 or p==total_pages or (p>=page-2 and p<=page+2) %}<a href="{{ base_url }}?page={{ p }}{{ extra_params }}" class="page-btn">{{ p }}</a>
+        {% elif p==page-3 or p==page+3 %}<span class="page-btn disabled">…</span>{% endif %}
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ base_url }}?page={{ page+1 }}{{ extra_params }}" class="page-btn">&raquo;</a>{% else %}<span class="page-btn disabled">&raquo;</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">{{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}</div>
+            <div class="sidebar-user-info"><strong>{{ session.full_name or session.username }}</strong><span>{{ session.role }}</span></div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left"><h1>Reorder Requests</h1><p>Track and manage material replenishment requests.</p></div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+                <button class="btn btn-primary btn-sm" onclick="openModal('addReorderModal')"><i class="fas fa-plus"></i> New Request</button>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i> {{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+
+        <div class="stats-grid">
+            <div class="stat-card warning">
+                <div class="stat-icon"><i class="fas fa-clock"></i></div>
+                <div class="stat-body"><h3>Pending</h3><div class="value">{{ pending }}</div><p class="value-sub">Awaiting action</p></div>
+            </div>
+            <div class="stat-card primary">
+                <div class="stat-icon"><i class="fas fa-shipping-fast"></i></div>
+                <div class="stat-body"><h3>Ordered</h3><div class="value">{{ ordered }}</div><p class="value-sub">In transit</p></div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+                <div class="stat-body"><h3>Received</h3><div class="value">{{ received }}</div><p class="value-sub">Completed</p></div>
+            </div>
+        </div>
+
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-redo-alt"></i> Reorder List</h2>
+                <div style="display:flex;gap:0.5rem">
+                    <a href="?status=all"     class="btn btn-sm {% if status_filter=='all' %}btn-primary{% else %}btn-ghost{% endif %}">All</a>
+                    <a href="?status=Pending" class="btn btn-sm {% if status_filter=='Pending' %}btn-warning{% else %}btn-ghost{% endif %}">Pending</a>
+                    <a href="?status=Ordered" class="btn btn-sm {% if status_filter=='Ordered' %}btn-primary{% else %}btn-ghost{% endif %}">Ordered</a>
+                    <a href="?status=Received"class="btn btn-sm {% if status_filter=='Received' %}btn-success{% else %}btn-ghost{% endif %}">Received</a>
+                </div>
+            </div>
+
+            {% if reorders %}
+            <div class="table-wrap"><table>
+                <thead><tr>
+                    <th>Priority</th><th>Item</th><th>Current Stock</th>
+                    <th>Requested Qty</th><th>Supplier</th><th>Requested By</th>
+                    <th>Date</th><th>Status</th>
+                    {% if session.role == 'ceo' %}<th>Actions</th>{% endif %}
+                </tr></thead>
+                <tbody>
+                {% for r in reorders %}
+                <tr>
+                    <td>
+                        {% if r.priority == 'Urgent' %}<span class="badge badge-danger"><i class="fas fa-exclamation-circle"></i> Urgent</span>
+                        {% elif r.priority == 'High' %}<span class="badge badge-warning">High</span>
+                        {% else %}<span class="badge badge-gray">Normal</span>{% endif %}
+                    </td>
+                    <td>
+                        <strong>{{ r.item_name }}</strong>
+                        <small style="display:block;color:var(--gray-light);font-size:0.72rem">{{ r.item_code }}</small>
+                    </td>
+                    <td><span style="color:{% if r.current_stock == 0 %}var(--danger){% elif r.current_stock < 10 %}var(--warning){% else %}var(--success){% endif %}"><strong>{{ r.current_stock }}</strong></span></td>
+                    <td><strong>{{ r.requested_qty }}</strong></td>
+                    <td>{{ r.supplier_name or '<span style="color:var(--gray-light)">—</span>'|safe }}</td>
+                    <td>{{ r.requested_by }}</td>
+                    <td style="font-size:0.78rem;color:var(--gray-light)">{{ r.requested_at }}</td>
+                    <td>
+                        {% if r.status == 'Pending' %}<span class="badge badge-warning">Pending</span>
+                        {% elif r.status == 'Ordered' %}<span class="badge badge-primary">Ordered</span>
+                        {% elif r.status == 'Received' %}<span class="badge badge-success">Received</span>
+                        {% else %}<span class="badge badge-gray">{{ r.status }}</span>{% endif %}
+                    </td>
+                    {% if session.role == 'ceo' %}
+                    <td>
+                        <div style="display:flex;gap:0.4rem;align-items:center">
+                            <form method="POST" action="{{ url_for('update_reorder', req_id=r.id) }}" style="display:inline">
+                                <select name="status" onchange="this.form.submit()" class="filter-select" style="padding:0.3rem 0.5rem;font-size:0.78rem;border-radius:6px">
+                                    <option value="Pending"  {% if r.status=='Pending'  %}selected{% endif %}>Pending</option>
+                                    <option value="Ordered"  {% if r.status=='Ordered'  %}selected{% endif %}>Ordered</option>
+                                    <option value="Received" {% if r.status=='Received' %}selected{% endif %}>Received</option>
+                                    <option value="Cancelled"{% if r.status=='Cancelled'%}selected{% endif %}>Cancelled</option>
+                                </select>
+                            </form>
+                            <a href="{{ url_for('delete_reorder', req_id=r.id) }}" class="btn btn-danger btn-sm" onclick="return confirmDelete('reorder #{{ r.id }}')"><i class="fas fa-trash"></i></a>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% if r.notes %}
+                <tr style="background:var(--light)">
+                    <td colspan="{% if session.role == 'ceo' %}9{% else %}8{% endif %}" style="padding:0.5rem 1rem;font-size:0.8rem;color:var(--gray)">
+                        <i class="fas fa-sticky-note" style="margin-right:0.4rem"></i>{{ r.notes }}
+                    </td>
+                </tr>
+                {% endif %}
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% else %}
+            <div style="text-align:center;padding:3rem;color:var(--gray-light)">
+                <i class="fas fa-redo-alt" style="font-size:3rem;display:block;margin-bottom:1rem;opacity:0.3"></i>
+                <p>No reorder requests found.</p>
+            </div>
+            {% endif %}
+        </div>
+    </main>
+</div>
+
+<!-- Add Reorder Modal -->
+<div id="addReorderModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h2><i class="fas fa-redo-alt"></i> New Reorder Request</h2><span class="close" onclick="closeModal('addReorderModal')">×</span></div>
+        <form method="POST" action="{{ url_for('add_reorder') }}">
+            <div class="form-group">
+                <label>Select Item <span style="color:var(--danger)">*</span></label>
+                <select name="item_code" required onchange="updateStock(this)">
+                    <option value="">-- Choose Item --</option>
+                    {% for item in all_items %}
+                    <option value="{{ item.item_code }}" data-stock="{{ item.current_stock }}" data-unit="{{ item.unit }}" data-min="{{ item.min_stock_level }}">
+                        {{ item.item_code }} — {{ item.item_name }} (Stock: {{ item.current_stock }} {{ item.unit }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div id="stockInfo" style="display:none;padding:0.75rem;background:var(--warning-light);border-radius:var(--radius-md);margin-bottom:1rem;font-size:0.85rem;color:#92400e">
+                <i class="fas fa-info-circle"></i> <span id="stockInfoText"></span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+                <div class="form-group">
+                    <label>Quantity to Request <span style="color:var(--danger)">*</span></label>
+                    <input type="number" name="requested_qty" step="0.01" min="0.01" required placeholder="e.g., 50">
+                </div>
+                <div class="form-group">
+                    <label>Priority</label>
+                    <select name="priority">
+                        <option value="Normal">Normal</option>
+                        <option value="High">High</option>
+                        <option value="Urgent">Urgent</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Preferred Supplier</label>
+                <select name="supplier_id">
+                    <option value="">-- No preference --</option>
+                    {% for s in all_suppliers %}
+                    <option value="{{ s.id }}">{{ s.supplier_name }}{% if s.contact_person %} ({{ s.contact_person }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" rows="2" placeholder="Reason for reorder, special instructions..."></textarea></div>
+            <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1rem">
+                <button type="button" class="btn btn-sm" onclick="closeModal('addReorderModal')" style="background:var(--light);color:var(--dark)">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-paper-plane"></i> Submit Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function updateStock(sel) {
+    const opt  = sel.options[sel.selectedIndex];
+    const info = document.getElementById('stockInfo');
+    const txt  = document.getElementById('stockInfoText');
+    if (opt.value) {
+        const stock = opt.dataset.stock;
+        const unit  = opt.dataset.unit;
+        const min   = opt.dataset.min;
+        info.style.display = 'block';
+        txt.textContent = `Current stock: ${stock} ${unit} | Min level: ${min} ${unit}`;
+        info.style.background = parseFloat(stock) <= parseFloat(min) ? 'var(--danger-light)' : 'var(--success-light)';
+        info.style.color       = parseFloat(stock) <= parseFloat(min) ? '#991b1b' : '#065f46';
+    } else {
+        info.style.display = 'none';
+    }
+}
+</script>
+{% endblock %}

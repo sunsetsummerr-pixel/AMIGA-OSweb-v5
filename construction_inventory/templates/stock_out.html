@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block body %}
+{% macro date_filter_bar(current_filter, date_from, date_to, action_url, extra_params='') %}
+<div class="date-filter-bar">
+    <div class="date-quick-btns">
+        <a href="{{ action_url }}?filter=all{{ extra_params }}"   class="dqb {% if current_filter=='all'   %}active{% endif %}"><i class="fas fa-infinity"></i> All</a>
+        <a href="{{ action_url }}?filter=today{{ extra_params }}" class="dqb {% if current_filter=='today' %}active{% endif %}"><i class="fas fa-sun"></i> Today</a>
+        <a href="{{ action_url }}?filter=month{{ extra_params }}" class="dqb {% if current_filter=='month' %}active{% endif %}"><i class="fas fa-calendar-alt"></i> Month</a>
+        <a href="{{ action_url }}?filter=year{{ extra_params }}"  class="dqb {% if current_filter=='year'  %}active{% endif %}"><i class="fas fa-calendar"></i> Year</a>
+    </div>
+    <div class="date-range-wrap">
+        <form method="GET" action="{{ action_url }}" class="date-range-form" id="rangeForm">
+            <input type="hidden" name="filter" value="range">
+            {% if extra_params %}
+            {% for part in extra_params.lstrip('&').split('&') %}
+                {% if '=' in part %}
+                    <input type="hidden" name="{{ part.split('=')[0] }}" value="{{ part.split('=')[1] }}">
+                {% endif %}
+            {% endfor %}
+            {% endif %}
+            <div class="date-range-fields">
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> From</label>
+                    <input type="date" name="date_from" id="dateFrom" value="{{ date_from }}" max="{{ date_to or '' }}" onchange="this.form.submit()">
+                </div>
+                <span class="date-range-sep"><i class="fas fa-arrow-right"></i></span>
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> To</label>
+                    <input type="date" name="date_to" id="dateTo" value="{{ date_to }}" min="{{ date_from or '' }}" onchange="this.form.submit()">
+                </div>
+            </div>
+            {% if current_filter == 'range' and date_from and date_to %}
+            <span class="date-range-active"><i class="fas fa-check-circle"></i> {{ date_from }} → {{ date_to }}</span>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endmacro %}
+{% macro pagination(page, total_pages, base_url, extra_params='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}<a href="{{ base_url }}?page={{ page-1 }}{{ extra_params }}" class="page-btn">&laquo; Prev</a>{% else %}<span class="page-btn disabled">&laquo; Prev</span>{% endif %}
+    {% for p in range(1, total_pages+1) %}
+        {% if p == page %}<span class="page-btn active">{{ p }}</span>
+        {% elif p==1 or p==total_pages or (p>=page-2 and p<=page+2) %}<a href="{{ base_url }}?page={{ p }}{{ extra_params }}" class="page-btn">{{ p }}</a>
+        {% elif p==page-3 or p==page+3 %}<span class="page-btn disabled">…</span>{% endif %}
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ base_url }}?page={{ page+1 }}{{ extra_params }}" class="page-btn">Next &raquo;</a>{% else %}<span class="page-btn disabled">Next &raquo;</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="dashboard-container">
+        <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left"><h1><span style="color:var(--danger)">↑</span> Stock Out</h1><p>Record materials released to project sites.</p></div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+                <button class="btn btn-success btn-sm" onclick="window.print()"><i class="fas fa-print"></i> Print</button><button class="btn btn-primary btn-sm" onclick="openModal('releaseModal')"><i class="fas fa-plus"></i> Release Stock</button>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();document.getElementById('hdr-time').textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('hdr-date').textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i> {{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+        <div class="content-box">
+            <div class="print-header"><h2>AMIGA OS Construction</h2><h3>Stock Out Report</h3></div>
+            <div class="print-date">Generated: <span id="printDate"></span></div>
+            <div class="content-header"><h2><i class="fas fa-history"></i> Release History</h2></div>
+            <div class="filters">
+                <div class="search-box"><i class="fas fa-search"></i><input type="text" placeholder="Search releases..." onkeyup="searchTable('releaseTable')"></div>
+            </div>
+            {{ date_filter_bar(current_filter, date_from, date_to, url_for('stock_out')) }}
+            <div class="table-wrap"><table id="releaseTable">
+                <thead><tr><th><i class="fas fa-calendar"></i> Date & Time</th><th><i class="fas fa-barcode"></i> Item Code</th><th><i class="fas fa-box"></i> Item Name</th><th><i class="fas fa-sort-numeric-down"></i> Qty</th><th><i class="fas fa-map-marker-alt"></i> Project Site</th><th><i class="fas fa-user-hard-hat"></i> Requested By</th><th><i class="fas fa-sticky-note"></i> Notes</th></tr></thead>
+                <tbody>{% for r in recent %}<tr>
+                    <td><span style="color:var(--dark);font-size:0.82rem;display:block">{{ r.movement_date[:10] if r.movement_date else "-" }}</span><span style="color:var(--gray-light);font-size:0.72rem">{{ r.movement_date[11:16] if r.movement_date and r.movement_date|length > 10 else "" }}</span></td>
+                    <td><strong>{{ r.item_code }}</strong></td>
+                    <td>{{ r.item_name }}</td>
+                    <td><span class="badge badge-danger">-{{ r.quantity }}</span></td>
+                    <td>{{ r.project_site or '-' }}</td>
+                    <td>{{ r.requested_by or '-' }}</td>
+                    <td>{{ r.notes or '-' }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+            <div class="table-footer">
+                <span>Showing {{ recent|length }} of {{ total_count }} records</span>
+                {{ pagination(page, total_pages, url_for('stock_out'), '&filter='+current_filter) }}
+            </div>
+        </div>
+    </main>
+</div>
+<div id="releaseModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h2><i class="fas fa-arrow-circle-up"></i> Release Stock</h2><span class="close" onclick="closeModal('releaseModal')">×</span></div>
+        <form method="POST" action="{{ url_for('add_stock_out') }}">
+            <div class="form-group"><label>Select Item</label><select name="item_code" required><option value="">-- Choose Item --</option>{% for item in items %}<option value="{{ item.item_code }}">{{ item.item_code }} - {{ item.item_name }} (Available: {{ item.current_stock }} {{ item.unit }})</option>{% endfor %}</select></div>
+            <div class="form-group"><label>Quantity to Release</label><input type="number" step="0.01" name="quantity" min="0.01" required></div>
+            <div class="form-group"><label>Project Site</label><input type="text" name="project_site" placeholder="e.g., Site A, Building 1"></div>
+            <div class="form-group"><label>Requested By</label><input type="text" name="requested_by" placeholder="e.g., Foreman Juan"></div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
+            <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem">
+                <button type="button" class="btn btn-sm" onclick="closeModal('releaseModal')" style="background:var(--light);color:var(--dark)">Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="fas fa-check"></i> Release Stock</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>document.getElementById('printDate').textContent=new Date().toLocaleString();</script>
+{% endblock %}

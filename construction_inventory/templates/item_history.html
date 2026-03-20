@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+{% block title %}{{ item.item_name }} History{% endblock %}
+{% block body %}
+{% macro date_filter_bar(current_filter, date_from, date_to, action_url, extra_params='') %}
+<div class="date-filter-bar">
+    <div class="date-quick-btns">
+        <a href="{{ action_url }}?filter=all{{ extra_params }}"   class="dqb {% if current_filter=='all'   %}active{% endif %}"><i class="fas fa-infinity"></i> All</a>
+        <a href="{{ action_url }}?filter=today{{ extra_params }}" class="dqb {% if current_filter=='today' %}active{% endif %}"><i class="fas fa-sun"></i> Today</a>
+        <a href="{{ action_url }}?filter=month{{ extra_params }}" class="dqb {% if current_filter=='month' %}active{% endif %}"><i class="fas fa-calendar-alt"></i> Month</a>
+        <a href="{{ action_url }}?filter=year{{ extra_params }}"  class="dqb {% if current_filter=='year'  %}active{% endif %}"><i class="fas fa-calendar"></i> Year</a>
+    </div>
+    <div class="date-range-wrap">
+        <form method="GET" action="{{ action_url }}" class="date-range-form">
+            <input type="hidden" name="filter" value="range">
+            {% if extra_params %}
+            {% for part in extra_params.lstrip('&').split('&') %}
+                {% if '=' in part %}
+                    <input type="hidden" name="{{ part.split('=')[0] }}" value="{{ part.split('=')[1] }}">
+                {% endif %}
+            {% endfor %}
+            {% endif %}
+            <div class="date-range-fields">
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> From</label>
+                    <input type="date" name="date_from" value="{{ date_from }}" onchange="this.form.submit()">
+                </div>
+                <span class="date-range-sep"><i class="fas fa-arrow-right"></i></span>
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> To</label>
+                    <input type="date" name="date_to" value="{{ date_to }}" onchange="this.form.submit()">
+                </div>
+            </div>
+            {% if current_filter == 'range' and date_from and date_to %}
+            <span class="date-range-active"><i class="fas fa-check-circle"></i> {{ date_from }} → {{ date_to }}</span>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro pagination(page, total_pages, base_url, extra_params='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}<a href="{{ base_url }}?page={{ page-1 }}{{ extra_params }}" class="page-btn">&laquo;</a>{% else %}<span class="page-btn disabled">&laquo;</span>{% endif %}
+    {% for p in range(1, total_pages+1) %}
+        {% if p==page %}<span class="page-btn active">{{ p }}</span>
+        {% elif p==1 or p==total_pages or (p>=page-2 and p<=page+2) %}<a href="{{ base_url }}?page={{ p }}{{ extra_params }}" class="page-btn">{{ p }}</a>
+        {% elif p==page-3 or p==page+3 %}<span class="page-btn disabled">…</span>{% endif %}
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ base_url }}?page={{ page+1 }}{{ extra_params }}" class="page-btn">&raquo;</a>{% else %}<span class="page-btn disabled">&raquo;</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="dashboard-container">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">{{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}</div>
+            <div class="sidebar-user-info"><strong>{{ session.full_name or session.username }}</strong><span>{{ session.role }}</span></div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left">
+                <h1>{{ item.item_name }}</h1>
+                <p><span class="badge badge-primary" style="font-size:0.78rem">{{ item.item_code }}</span> &nbsp; {{ item.category }} &nbsp;·&nbsp; {{ item.location or 'No location set' }}</p>
+            </div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+                <a href="{{ url_for('inventory') }}" class="btn btn-ghost btn-sm"><i class="fas fa-arrow-left"></i> Back</a>
+                <button class="btn btn-warning btn-sm" onclick="openModal('reorderModal')"><i class="fas fa-redo-alt"></i> Request Reorder</button>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i> {{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+
+        <!-- Item Stats -->
+        <div class="stats-grid">
+            <div class="stat-card {% if item.current_stock == 0 %}danger{% elif item.current_stock <= item.min_stock_level %}warning{% else %}success{% endif %}">
+                <div class="stat-icon"><i class="fas fa-cubes"></i></div>
+                <div class="stat-body">
+                    <h3>Current Stock</h3>
+                    <div class="value">{{ item.current_stock }}</div>
+                    <p class="value-sub">{{ item.unit }} · Min: {{ item.min_stock_level }}</p>
+                </div>
+            </div>
+            <div class="stat-card primary">
+                <div class="stat-icon"><i class="fas fa-peso-sign"></i></div>
+                <div class="stat-body">
+                    <h3>Unit Price</h3>
+                    <div class="value">₱{{ "%.2f"|format(item.unit_price) }}</div>
+                    <p class="value-sub">Total: ₱{{ "%.2f"|format(item.current_stock * item.unit_price) }}</p>
+                </div>
+            </div>
+            <div class="stat-card success">
+                <div class="stat-icon"><i class="fas fa-arrow-circle-down"></i></div>
+                <div class="stat-body">
+                    <h3>Total Received</h3>
+                    <div class="value">{{ total_in }}</div>
+                    <p class="value-sub">{{ item.unit }} all time</p>
+                </div>
+            </div>
+            <div class="stat-card danger">
+                <div class="stat-icon"><i class="fas fa-arrow-circle-up"></i></div>
+                <div class="stat-body">
+                    <h3>Total Released</h3>
+                    <div class="value">{{ total_out }}</div>
+                    <p class="value-sub">{{ item.unit }} all time</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart + Suppliers side by side -->
+        <div class="charts-grid">
+            <div class="content-box">
+                <div class="content-header"><h2><i class="fas fa-chart-line"></i> Activity — Last 7 Days</h2></div>
+                <canvas id="itemChart" height="130"></canvas>
+            </div>
+            <div class="content-box">
+                <div class="content-header">
+                    <h2><i class="fas fa-truck"></i> Known Suppliers</h2>
+                    <a href="{{ url_for('suppliers') }}" class="btn btn-ghost btn-sm">Manage</a>
+                </div>
+                {% if suppliers %}
+                <div style="display:flex;flex-direction:column;gap:0.75rem">
+                    {% for s in suppliers %}
+                    <div style="display:flex;align-items:center;gap:0.85rem;padding:0.85rem;background:var(--light);border-radius:var(--radius-md)">
+                        <div style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:0.9rem;flex-shrink:0">
+                            {{ s.supplier_name[0]|upper }}
+                        </div>
+                        <div style="flex:1;min-width:0">
+                            <strong style="font-size:0.875rem">{{ s.supplier_name }}</strong>
+                            {% if s.contact_person %}<p style="font-size:0.75rem;color:var(--gray-light);margin-top:1px">{{ s.contact_person }}</p>{% endif %}
+                        </div>
+                        {% if s.phone %}
+                        <a href="tel:{{ s.phone }}" class="btn btn-ghost btn-sm" title="{{ s.phone }}"><i class="fas fa-phone"></i></a>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div style="text-align:center;padding:2rem;color:var(--gray-light)">
+                    <i class="fas fa-truck" style="font-size:2rem;display:block;margin-bottom:0.5rem;opacity:0.3"></i>
+                    <p style="font-size:0.85rem">No suppliers linked yet.<br>Suppliers are linked via Stock In records.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Pending reorder requests for this item -->
+        {% if reorders %}
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-redo-alt"></i> Reorder Requests for this Item</h2>
+                <a href="{{ url_for('reorders') }}" class="btn btn-ghost btn-sm">View All</a>
+            </div>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Priority</th><th>Requested Qty</th><th>Supplier</th><th>Status</th><th>Requested By</th><th>Date</th></tr></thead>
+                <tbody>
+                {% for r in reorders %}
+                <tr>
+                    <td>{% if r.priority=='Urgent' %}<span class="badge badge-danger">Urgent</span>{% elif r.priority=='High' %}<span class="badge badge-warning">High</span>{% else %}<span class="badge badge-gray">Normal</span>{% endif %}</td>
+                    <td><strong>{{ r.requested_qty }}</strong> {{ item.unit }}</td>
+                    <td>{{ r.supplier_name or '—' }}</td>
+                    <td>{% if r.status=='Pending' %}<span class="badge badge-warning">Pending</span>{% elif r.status=='Ordered' %}<span class="badge badge-primary">Ordered</span>{% elif r.status=='Received' %}<span class="badge badge-success">Received</span>{% else %}<span class="badge badge-gray">{{ r.status }}</span>{% endif %}</td>
+                    <td>{{ r.requested_by }}</td>
+                    <td style="font-size:0.78rem;color:var(--gray-light)">{{ r.requested_at }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        </div>
+        {% endif %}
+
+        <!-- Movement History -->
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-history"></i> Full Movement History</h2>
+                <select class="filter-select" onchange="window.location.href='?filter='+this.value+'&page=1'" style="font-size:0.82rem;padding:0.4rem 0.7rem">
+                    <option value="all"   {% if date_filter=='all'   %}selected{% endif %}>All Time</option>
+                    <option value="today" {% if date_filter=='today' %}selected{% endif %}>Today</option>
+                    <option value="month" {% if date_filter=='month' %}selected{% endif %}>This Month</option>
+                    <option value="year"  {% if date_filter=='year'  %}selected{% endif %}>This Year</option>
+                </select>
+            </div>
+
+            {{ date_filter_bar(date_filter, '', '', url_for('item_history', item_code=item.item_code)) }}
+            {% if movements %}
+            <div class="timeline">
+                {% for m in movements %}
+                <div class="timeline-item">
+                    <div class="timeline-dot {% if m.movement_type=='IN' %}dot-login{% else %}dot-stock{% endif %}">
+                        <i class="fas {% if m.movement_type=='IN' %}fa-arrow-down{% else %}fa-arrow-up{% endif %}"></i>
+                    </div>
+                    <div class="timeline-body">
+                        <strong>
+                            {% if m.movement_type=='IN' %}
+                                Received <span style="color:var(--success)">+{{ m.quantity }} {{ item.unit }}</span>
+                            {% else %}
+                                Released <span style="color:var(--danger)">-{{ m.quantity }} {{ item.unit }}</span>
+                            {% endif %}
+                        </strong>
+                        <p>
+                            {% if m.movement_type=='IN' %}
+                                {% if m.supplier %}Supplier: {{ m.supplier }}{% endif %}
+                                {% if m.reference_number %} · Ref: {{ m.reference_number }}{% endif %}
+                            {% else %}
+                                {% if m.project_site %}Site: {{ m.project_site }}{% endif %}
+                                {% if m.requested_by %} · By: {{ m.requested_by }}{% endif %}
+                            {% endif %}
+                            {% if m.notes %} · {{ m.notes }}{% endif %}
+                            {% if not m.supplier and not m.reference_number and not m.project_site and not m.requested_by and not m.notes %}No additional details{% endif %}
+                        </p>
+                    </div>
+                    <div class="timeline-meta">
+                        <span class="timeline-user">{{ m.performed_by or '—' }}</span>
+                        <span>{{ m.movement_date[:10] if m.movement_date else '-' }}</span>
+                        <span style='color:var(--primary);font-weight:700'>{{ m.movement_date[11:16] if m.movement_date and m.movement_date|length > 10 else '' }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="table-footer">
+                <span>Showing {{ movements|length }} of {{ total_count }} records</span>
+                {{ pagination(page, total_pages, url_for('item_history', item_code=item.item_code), '&filter='+date_filter) }}
+            </div>
+            {% else %}
+            <div style="text-align:center;padding:3rem;color:var(--gray-light)">
+                <i class="fas fa-history" style="font-size:3rem;display:block;margin-bottom:1rem;opacity:0.3"></i>
+                <p>No movements recorded for this item yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </main>
+</div>
+
+<!-- Request Reorder Modal -->
+<div id="reorderModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2><i class="fas fa-redo-alt"></i> Request Reorder — {{ item.item_name }}</h2>
+            <span class="close" onclick="closeModal('reorderModal')">×</span>
+        </div>
+        <form method="POST" action="{{ url_for('add_reorder') }}">
+            <input type="hidden" name="item_code" value="{{ item.item_code }}">
+            <div style="padding:0.85rem;background:var(--light);border-radius:var(--radius-md);margin-bottom:1.25rem;font-size:0.875rem">
+                <strong>Current stock:</strong>
+                <span style="color:{% if item.current_stock==0 %}var(--danger){% elif item.current_stock<=item.min_stock_level %}var(--warning){% else %}var(--success){% endif %}">
+                    {{ item.current_stock }} {{ item.unit }}
+                </span>
+                &nbsp;·&nbsp; <strong>Min level:</strong> {{ item.min_stock_level }} {{ item.unit }}
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+                <div class="form-group">
+                    <label>Quantity to Request <span style="color:var(--danger)">*</span></label>
+                    <input type="number" name="requested_qty" step="0.01" min="0.01" required placeholder="e.g., 50">
+                </div>
+                <div class="form-group">
+                    <label>Priority</label>
+                    <select name="priority">
+                        <option value="Normal">Normal</option>
+                        <option value="High">High</option>
+                        <option value="Urgent" {% if item.current_stock <= item.min_stock_level %}selected{% endif %}>Urgent</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Preferred Supplier</label>
+                <select name="supplier_id">
+                    <option value="">-- No preference --</option>
+                    {% for s in all_suppliers %}
+                    <option value="{{ s.id }}">{{ s.supplier_name }}{% if s.contact_person %} ({{ s.contact_person }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" rows="2" placeholder="Reason, special instructions..."></textarea></div>
+            <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1rem">
+                <button type="button" class="btn btn-sm" onclick="closeModal('reorderModal')" style="background:var(--light);color:var(--dark)">Cancel</button>
+                <button type="submit" class="btn btn-warning"><i class="fas fa-paper-plane"></i> Submit Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+new Chart(document.getElementById('itemChart'), {
+    type: 'line',
+    data: {
+        labels: {{ chart_labels|tojson }},
+        datasets: [
+            { label: 'Received', data: {{ chart_in|tojson }},
+              borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)',
+              fill: true, tension: 0.4, pointRadius: 5, pointBackgroundColor: '#10b981' },
+            { label: 'Released', data: {{ chart_out|tojson }},
+              borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)',
+              fill: true, tension: 0.4, pointRadius: 5, pointBackgroundColor: '#ef4444' }
+        ]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { position: 'top' } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block body %}
+{% macro pagination(page, total_pages, base_url, extra_params='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}<a href="{{ base_url }}?page={{ page-1 }}{{ extra_params }}" class="page-btn">&laquo; Prev</a>{% else %}<span class="page-btn disabled">&laquo; Prev</span>{% endif %}
+    {% for p in range(1, total_pages+1) %}
+        {% if p == page %}<span class="page-btn active">{{ p }}</span>
+        {% elif p==1 or p==total_pages or (p>=page-2 and p<=page+2) %}<a href="{{ base_url }}?page={{ p }}{{ extra_params }}" class="page-btn">{{ p }}</a>
+        {% elif p==page-3 or p==page+3 %}<span class="page-btn disabled">…</span>{% endif %}
+    {% endfor %}
+    {% if page < total_pages %}<a href="{{ base_url }}?page={{ page+1 }}{{ extra_params }}" class="page-btn">Next &raquo;</a>{% else %}<span class="page-btn disabled">Next &raquo;</span>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="dashboard-container">
+        <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left"><h1>Inventory Management</h1><p>Manage your construction materials and stock levels.</p></div>
+            <div class="header-right">
+                <div class="header-datetime"><strong id="hdr-time"></strong><span id="hdr-date"></span></div>
+                <div class="header-user-badge"><i class="fas fa-user-circle"></i> {{ session.full_name or session.username }}</div>
+                <button class="btn btn-primary btn-sm" onclick="openModal('addModal')"><i class="fas fa-plus"></i> Add Item</button>
+            </div>
+        </div>
+        <script>(function(){function t(){var n=new Date();document.getElementById('hdr-time').textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('hdr-date').textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+
+        <script>(function(){function t(){var n=new Date();var te=document.getElementById('hdr-time');var de=document.getElementById('hdr-date');if(te)te.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(de)de.textContent=n.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}t();setInterval(t,1000);})();</script>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="alert alert-{{ category }}"><i class="fas fa-info-circle"></i> {{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+
+        <div class="content-box">
+            <div class="filters">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" placeholder="Search by code or name..." onkeyup="searchTable()" id="searchInput">
+                </div>
+                <select onchange="window.location.href='?category='+this.value" style="padding:0.65rem 1rem;border:2px solid var(--light);border-radius:10px;font-size:0.9rem;min-width:180px">
+                    <option value="">All Categories</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat.category }}" {% if request.args.get('category')==cat.category %}selected{% endif %}>{{ cat.category }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="table-wrap"><table id="inventoryTable">
+                <thead><tr>
+                    <th>Code</th><th>Item Name</th><th>Category</th><th>Stock</th>
+                    <th>Min Level</th><th>Unit Price</th><th>Total Value</th><th>Location</th><th>Status</th><th>Actions</th>
+                </tr></thead>
+                <tbody>
+                {% for item in items %}
+                <tr>
+                    <td><strong>{{ item.item_code }}</strong></td>
+                    <td>{{ item.item_name }}</td>
+                    <td><span class="badge badge-primary">{{ item.category }}</span></td>
+                    <td>
+                        <strong>{{ item.current_stock }}</strong> <span style="color:var(--gray-light);font-size:0.78rem">{{ item.unit }}</span>
+                        <div style="margin-top:4px;height:4px;background:var(--light-2);border-radius:2px;overflow:hidden;width:80px">
+                            {% set pct = [(item.current_stock / (item.min_stock_level * 3) * 100), 100]|min %}
+                            <div style="height:100%;width:{{ pct }}%;background:{% if item.current_stock==0 %}var(--danger){% elif item.current_stock<=item.min_stock_level %}var(--warning){% else %}var(--success){% endif %};border-radius:2px"></div>
+                        </div>
+                    </td>
+                    <td>{{ item.min_stock_level }}</td>
+                    <td>₱{{ "%.2f"|format(item.unit_price) }}</td>
+                    <td><strong>₱{{ "%.2f"|format(item.current_stock * item.unit_price) }}</strong></td>
+                    <td>{{ item.location or '-' }}</td>
+                    <td>
+                        {% if item.current_stock == 0 %}<span class="badge badge-danger"><i class="fas fa-times-circle"></i> Out of Stock</span>
+                        {% elif item.current_stock <= item.min_stock_level %}<span class="badge badge-warning"><i class="fas fa-exclamation-triangle"></i> Low Stock</span>
+                        {% else %}<span class="badge badge-success"><i class="fas fa-check-circle"></i> In Stock</span>{% endif %}
+                    </td>
+                    <td>
+                        <div style="display:flex;gap:0.4rem">
+                            <a href="{{ url_for('item_history', item_code=item.item_code) }}" class="btn btn-ghost btn-sm" title="View History"><i class="fas fa-history"></i></a>
+                            <button class="btn btn-success btn-sm" onclick="openModal('edit{{ item.item_code }}')"><i class="fas fa-edit"></i></button>
+                            {% if session.role == 'ceo' %}
+                            <a href="{{ url_for('delete_inventory', item_code=item.item_code) }}" class="btn btn-danger btn-sm" onclick="return confirmDelete('{{ item.item_name }}')"><i class="fas fa-trash"></i></a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                <div id="edit{{ item.item_code }}" class="modal">
+                    <div class="modal-content">
+                        <div class="modal-header"><h2>Edit {{ item.item_name }}</h2><span class="close" onclick="closeModal('edit{{ item.item_code }}')">×</span></div>
+                        <form method="POST" action="{{ url_for('update_inventory', item_code=item.item_code) }}">
+                            <div class="form-group"><label>Unit Price (₱)</label><input type="number" step="0.01" name="unit_price" value="{{ item.unit_price }}" required min="0"></div>
+                            <div class="form-group"><label>Min Stock Level</label><input type="number" name="min_stock_level" value="{{ item.min_stock_level }}" required min="0"></div>
+                            <div class="form-group"><label>Location</label><input type="text" name="location" value="{{ item.location }}"></div>
+                            <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem">
+                                <button type="button" class="btn btn-sm" onclick="closeModal('edit{{ item.item_code }}')" style="background:var(--light);color:var(--dark)">Cancel</button>
+                                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save"></i> Update</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            <div class="table-footer">
+                <span>Showing {{ items|length }} of {{ total_count }} items</span>
+                {{ pagination(page, total_pages, url_for('inventory'),
+                   ('&category=' + category_filter if category_filter else '') +
+                   ('&search=' + search if search else '')) }}
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="addModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><h2><i class="fas fa-plus-circle"></i> Add New Item</h2><span class="close" onclick="closeModal('addModal')">×</span></div>
+        <form method="POST" action="{{ url_for('add_inventory') }}">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+                <div class="form-group"><label>Item Code <span style="color:var(--danger)">*</span></label><input type="text" name="item_code" required placeholder="e.g., PVC-P-2" style="text-transform:uppercase"></div>
+                <div class="form-group"><label>Item Name <span style="color:var(--danger)">*</span></label><input type="text" name="item_name" required placeholder="e.g., PVC Pipe 2 inch"></div>
+                <div class="form-group"><label>Category <span style="color:var(--danger)">*</span></label>
+                    <input type="text" name="category" required list="catList" placeholder="e.g., PVC Pipes">
+                    <datalist id="catList">{% for cat in categories %}<option value="{{ cat.category }}">{% endfor %}</datalist>
+                </div>
+                <div class="form-group"><label>Unit <span style="color:var(--danger)">*</span></label>
+                    <input type="text" name="unit" required list="unitList" placeholder="pcs, bags, kg">
+                    <datalist id="unitList"><option value="pcs"><option value="bags"><option value="kg"><option value="meters"><option value="liters"><option value="boxes"></datalist>
+                </div>
+                <div class="form-group"><label>Min Stock Level</label><input type="number" name="min_stock_level" value="10" required min="0"></div>
+                <div class="form-group"><label>Unit Price (₱)</label><input type="number" step="0.01" name="unit_price" required min="0" placeholder="0.00"></div>
+            </div>
+            <div class="form-group"><label>Storage Location</label><input type="text" name="location" placeholder="e.g., Warehouse A, Shelf 3"></div>
+            <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem">
+                <button type="button" class="btn btn-sm" onclick="closeModal('addModal')" style="background:var(--light);color:var(--dark)">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-plus"></i> Add Item</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.querySelector('#addModal input[name="item_code"]')?.addEventListener('input', function(){ this.value=this.value.toUpperCase(); });
+function searchTable(){
+    const f=document.getElementById('searchInput').value.toUpperCase();
+    const rows=document.getElementById('inventoryTable').querySelectorAll('tbody tr');
+    rows.forEach(r=>{ r.style.display=(r.textContent.toUpperCase().includes(f)?'':'none'); });
+}
+</script>
+{% endblock %}

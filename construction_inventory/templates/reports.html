@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block body %}
+{% macro date_filter_bar(current_filter, date_from, date_to, action_url, extra_params='') %}
+<div class="date-filter-bar">
+    <div class="date-quick-btns">
+        <a href="{{ action_url }}?filter=all{{ extra_params }}"   class="dqb {% if current_filter=='all'   %}active{% endif %}"><i class="fas fa-infinity"></i> All</a>
+        <a href="{{ action_url }}?filter=today{{ extra_params }}" class="dqb {% if current_filter=='today' %}active{% endif %}"><i class="fas fa-sun"></i> Today</a>
+        <a href="{{ action_url }}?filter=month{{ extra_params }}" class="dqb {% if current_filter=='month' %}active{% endif %}"><i class="fas fa-calendar-alt"></i> Month</a>
+        <a href="{{ action_url }}?filter=year{{ extra_params }}"  class="dqb {% if current_filter=='year'  %}active{% endif %}"><i class="fas fa-calendar"></i> Year</a>
+    </div>
+    <div class="date-range-wrap">
+        <form method="GET" action="{{ action_url }}" class="date-range-form" id="rangeForm">
+            <input type="hidden" name="filter" value="range">
+            {% if extra_params %}
+            {% for part in extra_params.lstrip('&').split('&') %}
+                {% if '=' in part %}
+                    <input type="hidden" name="{{ part.split('=')[0] }}" value="{{ part.split('=')[1] }}">
+                {% endif %}
+            {% endfor %}
+            {% endif %}
+            <div class="date-range-fields">
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> From</label>
+                    <input type="date" name="date_from" id="dateFrom" value="{{ date_from }}" max="{{ date_to or '' }}" onchange="this.form.submit()">
+                </div>
+                <span class="date-range-sep"><i class="fas fa-arrow-right"></i></span>
+                <div class="date-field">
+                    <label><i class="fas fa-calendar-day"></i> To</label>
+                    <input type="date" name="date_to" id="dateTo" value="{{ date_to }}" min="{{ date_from or '' }}" onchange="this.form.submit()">
+                </div>
+            </div>
+            {% if current_filter == 'range' and date_from and date_to %}
+            <span class="date-range-active"><i class="fas fa-check-circle"></i> {{ date_from }} → {{ date_to }}</span>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endmacro %}
+<div class="dashboard-container">
+        <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-logo"><i class="fas fa-hard-hat"></i></div>
+            <div class="sidebar-brand-text"><h2>AMIGA OS</h2><p>Construction Inventory</p></div>
+        </div>
+        <div class="sidebar-section-label">Main</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('dashboard') }}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li><a href="{{ url_for('inventory') }}"><i class="fas fa-boxes"></i> Inventory</a></li>
+            <li><a href="{{ url_for('stock_in') }}"><i class="fas fa-arrow-circle-down"></i> Stock In</a></li>
+            <li><a href="{{ url_for('stock_out') }}"><i class="fas fa-arrow-circle-up"></i> Stock Out</a></li>
+        </ul>
+        <div class="sidebar-section-label">Procurement</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('suppliers') }}"><i class="fas fa-truck"></i> Suppliers</a></li>
+            <li><a href="{{ url_for('reorders') }}"><i class="fas fa-redo-alt"></i> Reorder Requests</a></li>
+        </ul>
+        <div class="sidebar-section-label">Analytics</div>
+        <ul class="sidebar-menu">
+            <li><a href="{{ url_for('reports') }}"><i class="fas fa-chart-bar"></i> Reports</a></li>
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('budget') }}"><i class="fas fa-wallet"></i> Budget</a></li>
+            <li><a href="{{ url_for('activity_log') }}"><i class="fas fa-stream"></i> Activity Log</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-section-label">Account</div>
+        <ul class="sidebar-menu">
+            {% if session.role == 'ceo' %}
+            <li><a href="{{ url_for('users') }}"><i class="fas fa-users"></i> User Management</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('change_password') }}"><i class="fas fa-key"></i> Change Password</a></li>
+            <li><a href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+        <div class="sidebar-user">
+            <div class="sidebar-user-avatar avatar-{{ session.role }}">
+                {{ session.full_name[0]|upper if session.full_name else session.username[0]|upper }}
+            </div>
+            <div class="sidebar-user-info">
+                <strong>{{ session.full_name or session.username }}</strong>
+                <span>{{ session.role }}</span>
+            </div>
+        </div>
+    </aside>
+    <main class="main-content">
+        <div class="header">
+            <div class="header-left">
+                <h1>Reports & Analytics</h1>
+                <p>Inventory insights and stock movement data.</p>
+            </div>
+            <div class="header-right">
+                <div class="header-datetime">
+                    <strong id="hdr-time"></strong>
+                    <span id="hdr-date"></span>
+                </div>
+                <div class="header-user-badge">
+                    <i class="fas fa-user-circle"></i>
+                    {{ session.full_name or session.username }}
+                </div>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+                    <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
+                    <a href="{{ url_for('export_inventory_csv') }}" class="btn btn-success btn-sm"><i class="fas fa-file-csv"></i> Category CSV</a>
+                    <a href="{{ url_for('export_movements_csv', filter=current_filter) }}" class="btn btn-success btn-sm"><i class="fas fa-file-csv"></i> Movements CSV</a>
+                    <a href="{{ url_for('export_full_inventory_csv') }}" class="btn btn-success btn-sm"><i class="fas fa-download"></i> Full CSV</a>
+                </div>
+            </div>
+        </div>
+        <script>
+        (function(){
+            function tick(){
+                const now = new Date();
+                document.getElementById('hdr-time').textContent = now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+                document.getElementById('hdr-date').textContent = now.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+            }
+            tick(); setInterval(tick,1000);
+        })();
+        </script>
+
+        <div class="print-header"><h2>AMIGA OS Construction</h2><h3>Inventory Analytics Report</h3></div>
+        <div class="print-date">Generated: <span id="printDate"></span></div>
+
+        {{ date_filter_bar(current_filter, date_from, date_to, url_for('reports')) }}
+
+        <div class="charts-grid">
+            <div class="content-box">
+                <div class="content-header"><h2><i class="fas fa-chart-pie"></i> Inventory Value by Category</h2></div>
+                <canvas id="catPieChart" height="130"></canvas>
+            </div>
+            <div class="content-box">
+                <div class="content-header"><h2><i class="fas fa-chart-line"></i> Daily Stock Activity (Last 7 Days)</h2></div>
+                <canvas id="dailyLineChart" height="130"></canvas>
+            </div>
+        </div>
+
+        <div class="content-box">
+            <div class="content-header"><h2><i class="fas fa-tags"></i> Inventory by Category</h2></div>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Category</th><th>Items</th><th>Total Value</th></tr></thead>
+                <tbody>{% for cat in category_summary %}<tr>
+                    <td>{{ cat.category }}</td><td>{{ cat.items }}</td><td>₱{{ "%.2f"|format(cat.value) }}</td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+
+        <div class="content-box">
+            <div class="content-header">
+                <h2><i class="fas fa-exchange-alt"></i> Top Stock Movements{% if current_filter != 'all' %} — {{ current_filter|capitalize }}{% endif %}</h2>
+            </div>
+            <div class="table-wrap"><table>
+                <thead><tr><th>Item Name</th><th>Total Received</th><th>Total Released</th><th>Net Movement</th></tr></thead>
+                <tbody>{% for item in top_movements %}<tr>
+                    <td>{{ item.item_name }}</td>
+                    <td><span class="badge badge-success">+{{ item.total_in }}</span></td>
+                    <td><span class="badge badge-danger">-{{ item.total_out }}</span></td>
+                    <td><strong>{{ item.total_in - item.total_out }}</strong></td>
+                </tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+    </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.getElementById('printDate').textContent = new Date().toLocaleString();
+
+new Chart(document.getElementById('catPieChart'), {
+    type: 'pie',
+    data: { labels: {{ report_cat_labels|tojson }}, datasets:[{ data: {{ report_cat_values|tojson }},
+        backgroundColor:['rgba(59,130,246,0.8)','rgba(16,185,129,0.8)','rgba(245,158,11,0.8)','rgba(239,68,68,0.8)','rgba(139,92,246,0.8)','rgba(236,72,153,0.8)'],
+        borderWidth:2, borderColor:'#fff' }]},
+    options:{ responsive:true, plugins:{ legend:{ position:'right' },
+        tooltip:{ callbacks:{ label: ctx => ctx.label+': ₱'+ctx.parsed.toLocaleString() } } } }
+});
+
+new Chart(document.getElementById('dailyLineChart'), {
+    type: 'line',
+    data: { labels: {{ report_day_labels|tojson }}, datasets:[
+        { label:'Stock In',  data: {{ report_day_in|tojson }},  borderColor:'#10b981', backgroundColor:'rgba(16,185,129,0.08)', fill:true, tension:0.4, pointRadius:4 },
+        { label:'Stock Out', data: {{ report_day_out|tojson }}, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,0.08)',  fill:true, tension:0.4, pointRadius:4 }
+    ]},
+    options:{ responsive:true, plugins:{ legend:{ position:'top' } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } }
+});
+</script>
+{% endblock %}
